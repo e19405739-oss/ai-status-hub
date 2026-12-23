@@ -130,6 +130,63 @@ class MonitorParserTests(unittest.TestCase):
             self.assertIn('>Source updated</dt><dd data-i18n-en="2026-06-19 10:00:00 Beijing / '
                           '2026-06-19 02:00:00 UTC"', page)
 
+    def test_statuspage_resolved_at_without_status_is_excluded(self) -> None:
+        payload = {
+            "page": {"name": "Claude", "updated_at": "2026-06-19T01:00:00Z"},
+            "status": {"indicator": "none"},
+            "components": [{"name": "API", "status": "operational"}],
+            "incidents": [
+                {
+                    "id": "inc-resolved",
+                    "name": "Resolved API outage",
+                    "impact": "major",
+                    "resolved_at": "2026-06-19T00:45:00Z",
+                    "shortlink": "https://example.com/resolved",
+                }
+            ],
+        }
+
+        result = parse_statuspage_service(json.dumps(payload).encode(), service("Claude"), SAMPLE_TIME)
+
+        self.assertEqual(result.level, "ok")
+        self.assertEqual(result.active_incidents, [])
+        self.assertIsNone(result.latest_incident_link)
+
+    def test_statuspage_active_incident_without_resolution_is_preserved(self) -> None:
+        payload = {
+            "page": {"name": "Claude", "updated_at": "2026-06-19T01:00:00Z"},
+            "status": {"indicator": "none"},
+            "components": [{"name": "API", "status": "operational"}],
+            "incidents": [
+                {
+                    "id": "inc-active",
+                    "name": "Active API outage",
+                    "status": "investigating",
+                    "impact": "major",
+                    "shortlink": "https://example.com/active",
+                }
+            ],
+        }
+
+        result = parse_statuspage_service(json.dumps(payload).encode(), service("Claude"), SAMPLE_TIME)
+
+        self.assertEqual(result.level, "critical")
+        self.assertEqual(len(result.active_incidents), 1)
+        self.assertEqual(result.latest_incident_link, "https://example.com/active")
+
+    def test_statuspage_component_severity_is_preserved_without_incidents(self) -> None:
+        payload = {
+            "page": {"name": "Claude", "updated_at": "2026-06-19T01:00:00Z"},
+            "status": {"indicator": "none"},
+            "components": [{"name": "API", "status": "major_outage"}],
+            "incidents": [],
+        }
+
+        result = parse_statuspage_service(json.dumps(payload).encode(), service("Claude"), SAMPLE_TIME)
+
+        self.assertEqual(result.level, "critical")
+        self.assertEqual(result.active_incidents, [])
+
     def test_statuspage_major_active_incident_is_critical(self) -> None:
         payload = {
             "page": {"name": "Claude", "updated_at": "2026-06-19T01:00:00Z"},
