@@ -238,7 +238,7 @@ def parse_statuspage_service(raw: bytes, config: ServiceConfig, sample_time: dat
     incidents = []
     for inc in _coerce_list(data.get("incidents")):
         inc_status = str(inc.get("status") or "").lower()
-        if inc_status in {"resolved", "closed", "complete", "completed"}:
+        if not _incident_is_active(inc):
             continue
         incidents.append(
             {
